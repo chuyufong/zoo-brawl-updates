@@ -1,0 +1,35 @@
+name: Supabase Keep-Alive Ping
+
+on:
+  schedule:
+    - cron: "17 3 */5 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call read-less feedback_ping RPC
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          BASE_URL="${SUPABASE_URL%/}"
+          AUTH_ARGS=(-H "apikey: ${SUPABASE_ANON_KEY}")
+          case "$SUPABASE_ANON_KEY" in
+            sb_*) ;;
+            *) AUTH_ARGS+=(-H "Authorization: Bearer ${SUPABASE_ANON_KEY}") ;;
+          esac
+          HTTP_CODE=$(curl -sS -o /tmp/ping_resp.txt -w "%{http_code}" \
+            -X POST "${BASE_URL}/rest/v1/rpc/feedback_ping" \
+            "${AUTH_ARGS[@]}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          echo "HTTP ${HTTP_CODE}: $(cat /tmp/ping_resp.txt)"
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            exit 1
+          fi
